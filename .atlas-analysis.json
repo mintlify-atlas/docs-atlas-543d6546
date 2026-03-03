@@ -1,0 +1,88 @@
+{
+  "projectType": "saas",
+  "projectName": "Buildstory",
+  "projectDescription": "A community platform for AI builders to showcase projects, participate in hackathons, and build reputation through verified work.",
+  "theme": "almond",
+  "primaryColor": "#6366f1",
+  "lightColor": "#818cf8",
+  "darkColor": "#4f46e5",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "authentication"
+            ]
+          },
+          {
+            "group": "Platform Features",
+            "pages": [
+              "features/profiles",
+              "features/projects",
+              "features/events",
+              "features/teams"
+            ]
+          },
+          {
+            "group": "Community",
+            "pages": [
+              "community/hackathons",
+              "community/mentorship",
+              "community/activity-feed"
+            ]
+          },
+          {
+            "group": "Administration",
+            "pages": [
+              "admin/user-management",
+              "admin/roles",
+              "admin/moderation"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Reference",
+            "pages": [
+              "api/overview",
+              "api/database-schema",
+              "api/server-actions"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "User authentication with Clerk",
+    "Profile management with social links",
+    "Project showcase and creation",
+    "Hackathon event registration",
+    "Team formation and invites",
+    "Admin dashboard with analytics",
+    "Role-based access control",
+    "Mentor application system",
+    "Discord webhook notifications",
+    "Activity feed and stats"
+  ],
+  "publicApiSurface": [
+    "Profile creation and management",
+    "Project CRUD operations",
+    "Event registration",
+    "Team invite system (direct and link invites)",
+    "Admin user management",
+    "Mentor applications",
+    "Activity feed queries",
+    "Search and filtering",
+    "Notification system",
+    "Audit logging"
+  ]
+}
