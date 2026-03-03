@@ -1,0 +1,226 @@
+---
+title: Mentorship
+description: Apply to mentor builders or get help from experienced community members
+---
+
+## Overview
+
+Buildstory's mentorship system connects experienced builders with participants who need help. The philosophy: "no authority required, just willingness to help." Mentors volunteer to help hackathon participants get unstuck with design, technical, or growth guidance.
+
+## Mentor Types
+
+Mentors can offer expertise in three categories:
+
+<CardGroup cols={3}>
+  <Card title="Design" icon="palette">
+    UI/UX design, branding, visual design, accessibility, user flows
+  </Card>
+  <Card title="Technical" icon="code">
+    Architecture, debugging, API integration, database design, deployment
+  </Card>
+  <Card title="Growth" icon="chart-line">
+    Marketing, distribution, user acquisition, positioning, go-to-market
+  </Card>
+</CardGroup>
+
+Mentors can select multiple types when applying.
+
+## How to Apply
+
+The mentor application is a public form at `/mentor-apply` (no authentication required).
+
+<Steps>
+  <Step title="Visit the application page">
+    Navigate to `/mentor-apply` or click the "Volunteer to Mentor" link on the homepage
+  </Step>
+  
+  <Step title="Fill out the form">
+    Provide the following information:
+    - **Name** — Your full name
+    - **Email** — Contact email (must be unique)
+    - **Discord handle** — For community coordination
+    - **Twitter handle** — Optional
+    - **Website URL** — Optional
+    - **GitHub handle** — Optional
+    - **Mentor types** — Select one or more: design, technical, growth
+    - **Background** — Describe your experience (free text)
+    - **Availability** — When and how much you can help (free text)
+  </Step>
+  
+  <Step title="Submit">
+    Your application is saved to the database and a Discord notification is sent to the admin team
+  </Step>
+  
+  <Step title="Review">
+    Admins review applications in the admin dashboard at `/admin/mentors`
+  </Step>
+</Steps>
+
+## Application Schema
+
+Applications are stored in the `mentorApplications` table:
+
+<ResponseField name="id" type="uuid">
+  Unique application identifier
+</ResponseField>
+
+<ResponseField name="name" type="string">
+  Applicant's full name
+</ResponseField>
+
+<ResponseField name="email" type="string" required>
+  Contact email (unique constraint)
+</ResponseField>
+
+<ResponseField name="discord_handle" type="string">
+  Discord username for community coordination
+</ResponseField>
+
+<ResponseField name="twitter_handle" type="string">
+  Optional Twitter/X handle
+</ResponseField>
+
+<ResponseField name="website_url" type="string">
+  Optional personal website or portfolio
+</ResponseField>
+
+<ResponseField name="github_handle" type="string">
+  Optional GitHub username
+</ResponseField>
+
+<ResponseField name="mentor_types" type="string[]">
+  Array of mentor types: "design", "technical", "growth"
+</ResponseField>
+
+<ResponseField name="background" type="string">
+  Free-text description of experience and expertise
+</ResponseField>
+
+<ResponseField name="availability" type="string">
+  Free-text description of when and how much they can help
+</ResponseField>
+
+<ResponseField name="status" type="mentor_application_status">
+  Application status: "pending", "approved", "declined"
+</ResponseField>
+
+<ResponseField name="reviewed_by" type="uuid">
+  Foreign key to profiles table (admin who reviewed)
+</ResponseField>
+
+<ResponseField name="reviewed_at" type="timestamp">
+  When the application was reviewed
+</ResponseField>
+
+## Admin Review Process
+
+Admins (not moderators) can review mentor applications at `/admin/mentors`.
+
+### Review Interface
+
+The admin interface shows:
+
+- **Application list** — All applications with status badges
+- **Stats cards** — Total applications, pending, approved, declined counts
+- **Detail view** — Full application details including all fields
+- **Action buttons** — Approve or decline
+
+### Approval Workflow
+
+<Steps>
+  <Step title="Admin reviews application">
+    Read through the applicant's background, mentor types, and availability
+  </Step>
+  
+  <Step title="Admin approves or declines">
+    Click **Approve** or **Decline** button
+  </Step>
+  
+  <Step title="Action is logged">
+    The approval/decline is recorded in the `adminAuditLog` table with:
+    ```typescript
+    {
+      actor_profile_id: adminId,
+      action: "approve_mentor_application" | "decline_mentor_application",
+      target_profile_id: null,
+      metadata: JSON.stringify({ applicationId, mentorName, mentorEmail })
+    }
+    ```
+  </Step>
+  
+  <Step title="Status updated">
+    The application's `status` field is set to "approved" or "declined", and `reviewed_by`/`reviewed_at` are populated
+  </Step>
+</Steps>
+
+### Server Actions
+
+Two admin-only server actions handle reviews:
+
+```typescript
+// app/admin/mentors/actions.ts
+export async function approveMentorApplication(
+  applicationId: string
+): Promise<{ success: boolean; error?: string }>
+
+export async function declineMentorApplication(
+  applicationId: string
+): Promise<{ success: boolean; error?: string }>
+```
+
+Both actions:
+- Verify admin role before proceeding
+- Update the application status
+- Log the action to the audit log
+- Report errors to Sentry
+
+## Discord Notifications
+
+When a mentor application is submitted, a Discord notification is sent via webhook:
+
+```typescript
+// lib/discord.ts
+export async function notifyMentorApplication(
+  name: string,
+  email: string,
+  mentorTypes: string[],
+  discordHandle: string | null
+)
+```
+
+The notification includes:
+- Applicant name
+- Email (sanitized)
+- Mentor types
+- Discord handle (if provided)
+- Link to admin review interface
+
+<Note>
+Discord webhooks are fire-and-forget. Errors are caught and reported to Sentry but never block the application submission.
+</Note>
+
+## Getting Help as a Participant
+
+Once mentors are approved, participants can:
+
+1. Find mentors on Discord (via their Discord handles)
+2. Request help in designated mentor channels
+3. Tag mentors based on expertise (design/technical/growth)
+4. Schedule 1:1 sessions or group office hours
+
+<Info>
+The mentor matching system is currently coordinated via Discord. Future versions may include in-platform mentor discovery and booking.
+</Info>
+
+## Mentor Visibility
+
+Approved mentors may be featured:
+
+- On the landing page in the "Who" section
+- In the hackathon dashboard
+- In Discord with special roles
+- In future mentor directory (planned)
+
+## Privacy & Communication
+
+Mentor contact information (email, social handles) is visible only to admins during review. Once approved, mentors coordinate with participants via Discord to maintain privacy and prevent spam.

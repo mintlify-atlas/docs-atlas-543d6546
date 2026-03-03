@@ -1,0 +1,208 @@
+---
+title: API Overview
+description: Architecture overview of Buildstory's backend APIs and data layer
+---
+
+Buildstory is built on Next.js 16 with a modern serverless architecture powered by server actions, Neon Postgres, and Drizzle ORM.
+
+## Architecture
+
+### Next.js 16 App Router
+
+Buildstory uses the Next.js 16 App Router with React 19 and TypeScript. The application follows a server-first architecture:
+
+- **Server Components**: All pages are server components by default, fetching data server-side
+- **Server Actions**: All mutations use Next.js server actions with `"use server"` directive
+- **Client Components**: Interactivity isolated to specific UI components
+- **Streaming**: Progressive rendering with React Suspense boundaries
+
+### Database Stack
+
+<ResponseField name="Database" type="Neon Postgres">
+  Serverless Postgres with branch-based isolation:
+  - `dev` branch for local development and preview deployments
+  - `main` branch for production
+  - HTTP adapter via `@neondatabase/serverless`
+</ResponseField>
+
+<ResponseField name="ORM" type="Drizzle ORM">
+  Type-safe SQL query builder with:
+  - Schema-first design in `lib/db/schema.ts`
+  - Relational queries with `with` API
+  - Migration-based schema changes
+  - Full TypeScript inference
+</ResponseField>
+
+## Tech Stack Summary
+
+### Core Framework
+
+- **Next.js 16** (App Router, React 19, TypeScript)
+- **Deployment**: Vercel with automatic preview deployments
+- **Path Aliases**: `@/` maps to project root
+
+### Styling & UI
+
+- **Tailwind CSS v4** with custom configuration
+- **shadcn/ui** (new-york style) for component primitives
+- **Radix UI** for accessible headless components
+- **Motion** (Framer Motion) for animations
+- **Fonts**: DM Sans (body), Instrument Serif (headings), DM Mono (code)
+
+### Authentication & Authorization
+
+<ResponseField name="Auth Provider" type="Clerk">
+  Custom UI implementation (not pre-built components):
+  - Email/password and OAuth (Google, GitHub)
+  - Custom sign-in/sign-up forms in `app/(auth)/`
+  - Just-in-time profile creation via `ensureProfile()`
+</ResponseField>
+
+<ResponseField name="Authorization" type="Role-based">
+  Three-tier role system:
+  - `user` (default)
+  - `moderator` (can hide users, ban users)
+  - `admin` (full access, can manage roles)
+  - Super-admin override via `ADMIN_USER_IDS` env var
+</ResponseField>
+
+### Data Layer
+
+<ResponseField name="Database" type="Neon Postgres">
+  Connection: `@neondatabase/serverless` HTTP adapter
+</ResponseField>
+
+<ResponseField name="ORM" type="Drizzle ORM">
+  Client in `lib/db/index.ts` with full relational schema
+</ResponseField>
+
+<ResponseField name="Migrations" type="Automated">
+  - `npm run db:generate` — generate migration from schema changes
+  - `npm run db:migrate` — run pending migrations
+  - Production migrations automated in CI on merge to `main`
+</ResponseField>
+
+### Integrations
+
+<ResponseField name="Notifications" type="Discord Webhooks">
+  Fire-and-forget webhooks in `lib/discord.ts`:
+  - Signup notifications
+  - Project creation notifications
+  - Milestone alerts (10, 25, 50, 75, 100+ signups/projects)
+</ResponseField>
+
+<ResponseField name="CMS" type="Sanity">
+  Embedded studio at `/studio` (admin-only):
+  - Sponsor logo management
+  - Volunteer role content
+  - Homepage content management
+</ResponseField>
+
+<ResponseField name="Error Tracking" type="Sentry">
+  Configured for server, edge, and client runtimes:
+  - Server actions use `Sentry.captureException` with tags
+  - Component and action tags for debugging
+  - Extra context in error reports
+</ResponseField>
+
+### Development Tools
+
+<ResponseField name="Testing" type="Vitest">
+  - Unit tests in `__tests__/unit/` (no DB required)
+  - Integration tests in `__tests__/integration/` (real Neon DB)
+  - Mocked: Clerk auth, Sentry, Discord webhooks
+</ResponseField>
+
+<ResponseField name="Linting" type="ESLint">
+  - Pre-commit hooks via Husky + lint-staged
+  - Rules: no-console (warn), prefer-const, eqeqeq
+</ResponseField>
+
+<ResponseField name="CI/CD" type="GitHub Actions">
+  Three workflows:
+  - `lint.yml` — runs on PRs
+  - `test.yml` — unit + integration tests on PRs
+  - `deploy.yml` — migrates production DB, then triggers Vercel deploy
+</ResponseField>
+
+## Request Flow
+
+### Authentication Flow
+
+1. User signs in via Clerk custom form (`app/(auth)/sign-in`)
+2. Clerk middleware (`proxy.ts`) validates session
+3. `ensureProfile(clerkId)` creates profile record just-in-time
+4. Profile created with default `user` role
+5. Subsequent requests use cached profile (React `cache()`)
+
+### Data Mutation Flow
+
+1. Client component calls server action
+2. Server action:
+   - Validates authentication via `auth()`
+   - Ensures profile exists with `ensureProfile()`
+   - Validates input with Zod schemas
+   - Performs database mutations
+   - Handles errors with Sentry
+   - Revalidates affected paths
+3. Returns `ActionResult<T>` type:
+   ```typescript
+   | { success: true; data?: T }
+   | { success: false; error: string }
+   ```
+
+### Error Handling Pattern
+
+All server actions follow a consistent error handling pattern:
+
+```typescript
+try {
+  const profileId = await getProfileId();
+  // ... business logic
+  revalidatePath("/path");
+  return { success: true };
+} catch (error) {
+  if (isUniqueViolation(error, "constraint_name")) {
+    return { success: false, error: "User-friendly message" };
+  }
+  Sentry.captureException(error, {
+    tags: { component: "server-action", action: "actionName" },
+    extra: { /* context */ },
+  });
+  return { success: false, error: "Generic error message" };
+}
+```
+
+## Environment Variables
+
+### Required (Development & Production)
+
+- `DATABASE_URL` — Neon Postgres connection string
+- `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` — Clerk publishable key
+- `CLERK_SECRET_KEY` — Clerk secret key
+- `NEXT_PUBLIC_CLERK_SIGN_IN_URL` — `/sign-in`
+- `NEXT_PUBLIC_CLERK_SIGN_UP_URL` — `/sign-up`
+- `NEXT_PUBLIC_CLERK_AFTER_SIGN_IN_URL` — `/dashboard`
+- `NEXT_PUBLIC_CLERK_AFTER_SIGN_UP_URL` — `/hackathon`
+- `ADMIN_USER_IDS` — Comma-separated Clerk user IDs with super-admin access
+
+### Optional
+
+- `DISCORD_WEBHOOK_SIGNUPS` — Discord webhook for signup notifications
+- `DISCORD_WEBHOOK_MILESTONES` — Discord webhook for milestone alerts
+
+### CI-Only
+
+- `PRODUCTION_DATABASE_URL` — Production Neon connection string
+- `VERCEL_DEPLOY_HOOK` — Vercel deploy hook URL
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Database Schema" icon="database" href="/api/database-schema">
+    Complete reference for all tables, fields, and relationships
+  </Card>
+  <Card title="Server Actions" icon="code" href="/api/server-actions">
+    API reference for all server actions organized by feature area
+  </Card>
+</CardGroup>

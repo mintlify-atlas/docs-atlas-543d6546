@@ -1,0 +1,179 @@
+---
+title: Hackathons
+description: Participate in AI building events and ship real projects with the community
+---
+
+## Overview
+
+Buildstory hackathons are week-long building events where AI builders come together to ship real projects. The platform's launch centers on **Hackathon 00** (March 1–8, 2026), a 7-day event designed to prove the core thesis: "what have you built?" is the ultimate signal of credibility.
+
+<Note>
+Everything built for v1 serves Hackathon 00 but is architected to outlive it. The event is a launchpad for the broader Buildstory community.
+</Note>
+
+## Hackathon 00: The Launch Event
+
+**Dates**: March 1–8, 2026 (7 days)
+
+**Goal**: Register, create a project, log updates, and ship something real by the end of the week.
+
+### Core Principles
+
+<CardGroup cols={2}>
+  <Card title="Show, don't tell" icon="eye">
+    Verifiable work over marketing claims — your projects speak for themselves
+  </Card>
+  <Card title="Zero-friction capture" icon="bolt">
+    Automated build logs after initial setup via GitHub webhook integration
+  </Card>
+  <Card title="Projects first" icon="cube">
+    Projects are first-class entities that can optionally link to events
+  </Card>
+  <Card title="Inclusive by default" icon="users">
+    Designed for builders at every experience level
+  </Card>
+</CardGroup>
+
+## Registration Flow
+
+The hackathon registration is a guided 9-step onboarding flow at `/hackathon`:
+
+<Steps>
+  <Step title="Identity">
+    Choose your username and verify it's available in real-time
+  </Step>
+  
+  <Step title="Experience Level">
+    Select your builder experience:
+    - **Getting started** — New to AI building
+    - **Built a few** — Some projects under your belt
+    - **Ships constantly** — Experienced builder
+  </Step>
+  
+  <Step title="Commitment Level">
+    Set expectations for participation:
+    - **All in** — Dedicated full-time for the week
+    - **Daily** — Building every day
+    - **Nights & weekends** — Building around other commitments
+    - **Not sure** — Exploring participation
+  </Step>
+  
+  <Step title="Team Preference">
+    Choose how you want to participate:
+    - **Solo** — Building alone
+    - **Has team** — Already have collaborators (closed team)
+    - **Has team, open** — Have a team, open to more members
+    - **Looking for team** — Want to find collaborators
+  </Step>
+  
+  <Step title="Bridge">
+    Transition screen between registration and project creation
+  </Step>
+  
+  <Step title="Project Basics">
+    Name your project and choose a custom slug (or auto-generate one)
+  </Step>
+  
+  <Step title="Starting Point">
+    Declare whether you're building:
+    - **New** — Starting from scratch
+    - **Existing** — Continuing work on an existing project
+  </Step>
+  
+  <Step title="Project Goal">
+    Describe what you're building and what success looks like
+  </Step>
+  
+  <Step title="Celebration">
+    Confirmation screen with confetti animation and next steps
+  </Step>
+</Steps>
+
+### Technical Implementation
+
+The registration flow is orchestrated by a state machine in `components/onboarding/hackathon-onboarding.tsx`. Each step is isolated and receives props/callbacks from the orchestrator, which owns all state and server action calls.
+
+```typescript
+type StepId = 
+  | "identity" 
+  | "experience" 
+  | "commitment_level" 
+  | "team_preference" 
+  | "bridge" 
+  | "project_basics" 
+  | "starting_point" 
+  | "project_goal" 
+  | "celebration";
+```
+
+<Tip>
+Development mode: Add `?dev=true` to the URL to enable a floating toolbar that lets you jump to any step and fill mock data without database writes.
+</Tip>
+
+## After Registration
+
+Once registered, you'll see your hackathon project on your dashboard with:
+
+- **Project details** — Name, description, starting point, goal
+- **Event linkage** — Automatic connection to Hackathon 00
+- **Edit access** — Update project info, add GitHub/live URLs
+- **Team management** — Invite collaborators or accept invites
+
+## Event Status Lifecycle
+
+Hackathon events progress through five states:
+
+1. **Draft** — Event is being configured (not visible to participants)
+2. **Open** — Registration is open, event hasn't started
+3. **Active** — Event is running, builds are happening
+4. **Judging** — Event ended, projects being reviewed
+5. **Complete** — Final results published
+
+## Community Milestones
+
+Buildstory tracks community growth milestones and fires Discord notifications when thresholds are hit:
+
+**Signup milestones**: 10, 25, 50, 75, 100, 150, 200, 250, 500, 1000
+
+**Project milestones**: Same thresholds
+
+These milestone pings celebrate community growth and keep everyone engaged during the event.
+
+## Team Finding
+
+If you selected **"Looking for team"** during registration:
+
+1. Your profile becomes discoverable to others seeking teammates
+2. Join the Discord community to coordinate
+3. Search for projects with `team_preference: "has_team_open"`
+4. Use the invite system to join or form teams
+
+<Info>
+Team preferences can be updated anytime in your profile settings. Privacy controls via `allowInvites` toggle let you opt out of unsolicited invites.
+</Info>
+
+## Discord Integration
+
+Fire-and-forget Discord webhook notifications keep the community updated:
+
+- **Signup notifications** — New participant joins
+- **Project notifications** — New project created
+- **Milestone alerts** — Community size thresholds reached
+
+All Discord calls are non-blocking and errors are reported to Sentry without breaking user flows.
+
+## What to Build
+
+Buildstory is focused on AI builders, so projects typically involve:
+
+- AI-powered applications
+- LLM integrations
+- AI tooling and infrastructure
+- ML model experiments
+- AI-first products
+
+But the only real requirement is: **ship something real**. Your work is the signal.
+
+## After the Hackathon
+
+Projects created during Hackathon 00 remain on the platform permanently. They become part of your portfolio and contribute to your reputation in the community. The event is a starting point, not an endpoint.

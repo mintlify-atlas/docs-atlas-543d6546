@@ -1,0 +1,669 @@
+---
+title: Server Actions
+description: Complete reference for Buildstory's Next.js server actions
+---
+
+Buildstory uses Next.js server actions for all data mutations. All actions follow a consistent pattern with type-safe inputs, authentication, error handling, and Sentry integration.
+
+## Action Pattern
+
+All server actions return an `ActionResult<T>` type:
+
+```typescript
+type ActionResult<T = undefined> =
+  | { success: true; data?: T }
+  | { success: false; error: string };
+```
+
+### Common Utilities
+
+```typescript
+// Get authenticated profile ID
+async function getProfileId(): Promise<string> {
+  const { userId } = await auth();
+  if (!userId) throw new Error("Not authenticated");
+  const profile = await ensureProfile(userId);
+  if (!profile) throw new Error("Profile creation failed");
+  return profile.id;
+}
+
+// Error handling pattern
+try {
+  const profileId = await getProfileId();
+  // ... business logic
+  revalidatePath("/path");
+  return { success: true };
+} catch (error) {
+  if (isUniqueViolation(error, "constraint_name")) {
+    return { success: false, error: "User-friendly message" };
+  }
+  Sentry.captureException(error, {
+    tags: { component: "server-action", action: "actionName" },
+    extra: { /* context */ },
+  });
+  return { success: false, error: "Generic error message" };
+}
+```
+
+## Authentication & Onboarding
+
+### checkUsernameAvailability
+
+Check if a username is available (unauthenticated).
+
+**Location**: `app/(onboarding)/hackathon/actions.ts:44`
+
+<ParamField body="username" type="string" required>
+  Username to check
+</ParamField>
+
+```typescript
+const result = await checkUsernameAvailability("alice");
+// { success: true, data: { available: true } }
+```
+
+<ResponseField name="available" type="boolean">
+  Whether the username is available
+</ResponseField>
+
+### completeRegistration
+
+Complete hackathon registration and update profile.
+
+**Location**: `app/(onboarding)/hackathon/actions.ts:73`
+
+<ParamField body="displayName" type="string" required>
+  User's display name
+</ParamField>
+<ParamField body="username" type="string" required>
+  Unique username
+</ParamField>
+<ParamField body="country" type="string | null">
+  ISO 3166-1 alpha-2 country code
+</ParamField>
+<ParamField body="region" type="string | null">
+  ISO 3166-2 subdivision code
+</ParamField>
+<ParamField body="experienceLevel" type="'getting_started' | 'built_a_few' | 'ships_constantly'" required>
+  Experience level
+</ParamField>
+<ParamField body="commitmentLevel" type="'all_in' | 'daily' | 'nights_weekends' | 'not_sure' | null">
+  Availability commitment
+</ParamField>
+<ParamField body="teamPreference" type="'solo' | 'has_team' | 'has_team_open' | 'looking_for_team'" required>
+  Team status
+</ParamField>
+<ParamField body="eventId" type="string" required>
+  Event UUID
+</ParamField>
+
+<Expandable title="Side Effects">
+  - Updates `profiles` table
+  - Creates `eventRegistrations` record
+  - Fires Discord signup notification
+  - Checks signup milestone
+  - Revalidates `/dashboard`
+</Expandable>
+
+### createOnboardingProject
+
+Create a project during hackathon onboarding.
+
+**Location**: `app/(onboarding)/hackathon/actions.ts:144`
+
+<ParamField body="name" type="string" required>
+  Project name
+</ParamField>
+<ParamField body="slug" type="string" required>
+  URL-safe slug
+</ParamField>
+<ParamField body="description" type="string" required>
+  Project description
+</ParamField>
+<ParamField body="startingPoint" type="'new' | 'existing'" required>
+  Whether project is new or continuing
+</ParamField>
+<ParamField body="goalText" type="string" required>
+  Project goal
+</ParamField>
+<ParamField body="repoUrl" type="string" required>
+  GitHub repository URL
+</ParamField>
+<ParamField body="eventId" type="string" required>
+  Event UUID
+</ParamField>
+
+<Expandable title="Side Effects">
+  - Creates `projects` record
+  - Creates `eventProjects` link
+  - Fires Discord project notification
+  - Checks project milestone
+  - Revalidates `/dashboard`
+</Expandable>
+
+## Profile Management
+
+### updateProfile
+
+Update user profile settings.
+
+**Location**: `app/(app)/settings/actions.ts:63`
+
+<ParamField body="displayName" type="string" required>
+  Display name
+</ParamField>
+<ParamField body="username" type="string" required>
+  Username (must be unique)
+</ParamField>
+<ParamField body="bio" type="string | null">
+  Profile bio
+</ParamField>
+<ParamField body="websiteUrl" type="string | null">
+  Website URL
+</ParamField>
+<ParamField body="twitterHandle" type="string | null">
+  Twitter/X handle
+</ParamField>
+<ParamField body="githubHandle" type="string | null">
+  GitHub username
+</ParamField>
+<ParamField body="twitchUrl" type="string | null">
+  Twitch URL
+</ParamField>
+<ParamField body="streamUrl" type="string | null">
+  Other stream URL
+</ParamField>
+<ParamField body="country" type="string | null">
+  Country code
+</ParamField>
+<ParamField body="region" type="string | null">
+  Region/subdivision code
+</ParamField>
+<ParamField body="experienceLevel" type="'getting_started' | 'built_a_few' | 'ships_constantly' | null">
+  Experience level
+</ParamField>
+<ParamField body="allowInvites" type="boolean">
+  Allow team invites (privacy setting)
+</ParamField>
+
+<Expandable title="Validation">
+  - Twitter handles: `@` prefix is stripped
+  - GitHub handles: Full URLs are converted to username only
+  - Country codes: Converted to uppercase
+  - Username uniqueness: Checked (current user can keep their own)
+</Expandable>
+
+<Expandable title="Side Effects">
+  - Updates `profiles` table
+  - Revalidates `/settings`
+  - Revalidates `/members/[username]` (old and new if changed)
+</Expandable>
+
+### syncAvatarUrl
+
+Sync avatar URL from Clerk.
+
+**Location**: `app/(app)/settings/actions.ts:18`
+
+<ParamField body="avatarUrl" type="string | null" required>
+  Clerk avatar URL or null to remove
+</ParamField>
+
+<Expandable title="Validation">
+  - Must be `https://` protocol
+  - Must be from `*.clerk.com` or `*.clerk.dev` domain
+  - Or `null` to remove avatar
+</Expandable>
+
+## Project Management
+
+### createProject
+
+Create a new project.
+
+**Location**: `app/(app)/projects/actions.ts:27`
+
+<ParamField body="name" type="string" required>
+  Project name
+</ParamField>
+<ParamField body="slug" type="string" required>
+  URL-safe slug (must be unique)
+</ParamField>
+<ParamField body="description" type="string" required>
+  Project description
+</ParamField>
+<ParamField body="startingPoint" type="'new' | 'existing'" required>
+  Starting point
+</ParamField>
+<ParamField body="goalText" type="string" required>
+  Project goal
+</ParamField>
+<ParamField body="repoUrl" type="string" required>
+  GitHub repository URL
+</ParamField>
+<ParamField body="liveUrl" type="string" required>
+  Live demo URL
+</ParamField>
+<ParamField body="eventId" type="string">
+  Optional event ID to link project
+</ParamField>
+
+<ResponseField name="slug" type="string | null">
+  Created project slug
+</ResponseField>
+
+<Expandable title="Event Linking">
+  If `eventId` is provided:
+  - Validates event exists
+  - Checks event status is `open` or `active`
+  - Creates `eventProjects` link
+</Expandable>
+
+### updateProject
+
+Update an existing project (owner only).
+
+**Location**: `app/(app)/projects/actions.ts:94`
+
+<ParamField body="projectId" type="string" required>
+  Project UUID
+</ParamField>
+
+<Info>
+  Other parameters identical to `createProject`
+</Info>
+
+<Expandable title="Authorization">
+  - Verifies project exists
+  - Checks `profileId` matches current user
+  - Returns error if not owner
+</Expandable>
+
+<Expandable title="Side Effects">
+  - Updates `projects` table
+  - Revalidates `/projects`
+  - Revalidates old and new project slug paths
+</Expandable>
+
+### deleteProject
+
+Delete a project and all related data (owner only).
+
+**Location**: `app/(app)/projects/actions.ts:165`
+
+<ParamField body="projectId" type="string" required>
+  Project UUID
+</ParamField>
+
+<Expandable title="Cascade Deletion">
+  Deletes in transaction:
+  1. `projectMembers` (team members)
+  2. `teamInvites` (pending invites)
+  3. `eventProjects` (event links)
+  4. `projects` (project record)
+</Expandable>
+
+## Team Management
+
+### sendDirectInvite
+
+Send a direct team invite to a specific user.
+
+**Location**: `app/(app)/projects/[slug]/team-actions.ts:40`
+
+<ParamField body="projectId" type="string" required>
+  Project UUID
+</ParamField>
+<ParamField body="recipientUsername" type="string" required>
+  Recipient's username
+</ParamField>
+
+<Expandable title="Guards">
+  - Verifies project ownership
+  - Checks recipient exists
+  - Validates `allowInvites = true`
+  - Checks recipient not banned/hidden
+  - Prevents self-invite
+  - Checks recipient not already a member
+  - Checks no existing pending invite
+  - Enforces rate limit (max 5 pending invites)
+</Expandable>
+
+### generateInviteLink
+
+Generate a shareable invite link.
+
+**Location**: `app/(app)/projects/[slug]/team-actions.ts:124`
+
+<ParamField body="projectId" type="string" required>
+  Project UUID
+</ParamField>
+
+<ResponseField name="token" type="string">
+  Invite token (UUID v4)
+</ResponseField>
+
+<Expandable title="Token Generation">
+  - Uses `crypto.randomUUID()` for token
+  - Token stored in `teamInvites.token`
+  - Type set to `link`
+  - No `recipientId` until claimed
+</Expandable>
+
+### respondToInvite
+
+Accept or decline a direct invite.
+
+**Location**: `app/(app)/projects/[slug]/team-actions.ts:166`
+
+<ParamField body="inviteId" type="string" required>
+  Invite UUID
+</ParamField>
+<ParamField body="accept" type="boolean" required>
+  Whether to accept the invite
+</ParamField>
+
+<Expandable title="Atomicity">
+  - Updates `teamInvites.status` atomically
+  - Only succeeds if status is `pending`
+  - Prevents race conditions on concurrent accepts
+  - If accepted, creates `projectMembers` record
+</Expandable>
+
+### acceptInviteLink
+
+Accept a link-based invite.
+
+**Location**: `app/(app)/projects/[slug]/team-actions.ts:219`
+
+<ParamField body="token" type="string" required>
+  Invite token
+</ParamField>
+
+<ResponseField name="projectSlug" type="string | null">
+  Project slug after joining
+</ResponseField>
+
+<Expandable title="Guards">
+  - Validates token exists and is pending
+  - Prevents project owner from using their own link
+  - Checks user not already a member
+  - Atomically claims invite (sets `recipientId` and `status`)
+  - Creates `projectMembers` record
+</Expandable>
+
+### revokeInvite
+
+Revoke a pending invite (sender only).
+
+**Location**: `app/(app)/projects/[slug]/team-actions.ts:289`
+
+<ParamField body="inviteId" type="string" required>
+  Invite UUID
+</ParamField>
+
+<Expandable title="Authorization">
+  - Checks `senderId` matches current user
+  - Only `pending` invites can be revoked
+</Expandable>
+
+### removeTeamMember
+
+Remove a team member (project owner only).
+
+**Location**: `app/(app)/projects/[slug]/team-actions.ts:322`
+
+<ParamField body="projectId" type="string" required>
+  Project UUID
+</ParamField>
+<ParamField body="memberId" type="string" required>
+  Profile UUID of member to remove
+</ParamField>
+
+### leaveProject
+
+Leave a project as a team member.
+
+**Location**: `app/(app)/projects/[slug]/team-actions.ts:357`
+
+<ParamField body="projectId" type="string" required>
+  Project UUID
+</ParamField>
+
+<Info>
+  Project owners cannot leave their own project.
+</Info>
+
+### searchUsersForInvite
+
+Search for users to invite to a project.
+
+**Location**: `app/(app)/projects/[slug]/team-actions.ts:391`
+
+<ParamField body="projectId" type="string" required>
+  Project UUID
+</ParamField>
+<ParamField body="query" type="string" required>
+  Search query (min 2 characters)
+</ParamField>
+
+<ResponseField name="results" type="array">
+  Array of user objects with `id`, `displayName`, `username`
+</ResponseField>
+
+<Expandable title="Filters">
+  - Excludes project owner
+  - Excludes existing members
+  - Only includes users with `allowInvites = true`
+  - Excludes banned/hidden users
+  - Excludes users without username
+  - Searches `username` and `displayName`
+  - Limit: 5 results
+</Expandable>
+
+## Admin Actions
+
+### hideUser / unhideUser
+
+Hide or unhide a user from public listings (moderator+).
+
+**Location**: `app/admin/users/actions.ts:36` | `actions.ts:76`
+
+<ParamField body="profileId" type="string" required>
+  Profile UUID to hide/unhide
+</ParamField>
+
+<Expandable title="Authorization">
+  - Requires `moderator` or `admin` role
+  - Cannot hide super-admins
+  - Logs action to `adminAuditLog`
+</Expandable>
+
+### banUser / unbanUser
+
+Ban or unban a user (moderator to ban, admin to unban).
+
+**Location**: `app/admin/users/actions.ts:113` | `actions.ts:184`
+
+<ParamField body="profileId" type="string" required>
+  Profile UUID to ban/unban
+</ParamField>
+<ParamField body="reason" type="string">
+  Ban reason (optional)
+</ParamField>
+
+<Expandable title="Authorization">
+  - Ban requires `moderator` or `admin`
+  - Unban requires `admin` only
+  - Moderators cannot ban admins
+  - Cannot ban super-admins
+  - Cannot ban yourself
+</Expandable>
+
+<Expandable title="Side Effects">
+  - Updates `profiles.bannedAt`, `bannedBy`, `banReason`
+  - Calls `clerkClient().users.banUser()` (non-blocking)
+  - Unban also clears `hiddenAt` / `hiddenBy`
+  - Logs to `adminAuditLog`
+  - Revalidates `/admin/users`
+</Expandable>
+
+### deleteUser
+
+Permanently delete a user and all data (admin only).
+
+**Location**: `app/admin/users/actions.ts:239`
+
+<ParamField body="profileId" type="string" required>
+  Profile UUID to delete
+</ParamField>
+
+<Expandable title="Cascade Deletion">
+  Calls `deleteProfileCascade()` which deletes:
+  - `projectMembers`
+  - `teamInvites` (sent and received)
+  - `eventRegistrations`
+  - `eventProjects` for owned projects
+  - `projects`
+  - `adminAuditLog` entries (as actor/target)
+  - `mentorApplications` (as reviewer)
+  - `profiles`
+</Expandable>
+
+<Expandable title="Authorization">
+  - Requires `admin` role
+  - Cannot delete super-admins
+  - Cannot delete yourself
+</Expandable>
+
+### setUserRole
+
+Change a user's role (admin only).
+
+**Location**: `app/admin/roles/actions.ts:14`
+
+<ParamField body="profileId" type="string" required>
+  Profile UUID
+</ParamField>
+<ParamField body="role" type="'user' | 'moderator' | 'admin'" required>
+  New role
+</ParamField>
+
+<Expandable title="Authorization">
+  - Requires `admin` role
+  - Cannot change super-admin roles
+  - Cannot change your own role
+</Expandable>
+
+<Expandable title="Side Effects">
+  - Updates `profiles.role`
+  - Logs to `adminAuditLog` with old and new roles
+  - Revalidates `/admin/roles` and `/admin/users`
+</Expandable>
+
+### searchProfilesByName
+
+Search profiles by name or username (admin only).
+
+**Location**: `app/admin/roles/actions.ts:76`
+
+<ParamField body="query" type="string" required>
+  Search query (min 2 characters)
+</ParamField>
+
+<ResponseField name="results" type="array">
+  Array of profiles with `id`, `displayName`, `username`, `avatarUrl`, `role`, `clerkId`
+</ResponseField>
+
+## Search Actions
+
+### searchUsers
+
+Search users by username or display name.
+
+**Location**: `app/(onboarding)/hackathon/actions.ts:208`
+
+<ParamField body="query" type="string" required>
+  Search query (min 2 characters)
+</ParamField>
+
+<ResponseField name="results" type="array">
+  Array of users with `id`, `displayName`, `username`
+</ResponseField>
+
+### searchProjects
+
+Search projects by name.
+
+**Location**: `app/(onboarding)/hackathon/actions.ts:245`
+
+<ParamField body="query" type="string" required>
+  Search query (min 2 characters)
+</ParamField>
+<ParamField body="profileId" type="string">
+  Optional profile ID to filter by owner
+</ParamField>
+
+<ResponseField name="results" type="array">
+  Array of projects with `id`, `name`, `description`
+</ResponseField>
+
+### checkProjectSlugAvailability
+
+Check if a project slug is available.
+
+**Location**: `app/(onboarding)/hackathon/actions.ts:283`
+
+<ParamField body="slug" type="string" required>
+  Slug to check (min 2 chars, alphanumeric + hyphens)
+</ParamField>
+
+<ResponseField name="available" type="boolean">
+  Whether the slug is available
+</ResponseField>
+
+## Error Handling
+
+### Unique Constraint Violations
+
+All actions use the `isUniqueViolation()` helper to detect duplicate key errors:
+
+```typescript
+import { isUniqueViolation } from "@/lib/db/errors";
+
+try {
+  await db.insert(profiles).values({ username: "alice" });
+} catch (error) {
+  if (isUniqueViolation(error, "profiles_username_unique")) {
+    return { success: false, error: "Username is already taken" };
+  }
+  throw error;
+}
+```
+
+### Sentry Integration
+
+All errors are captured with context:
+
+```typescript
+Sentry.captureException(error, {
+  tags: {
+    component: "server-action",
+    action: "actionName",
+  },
+  extra: {
+    projectId: data.projectId,
+    // ... other context
+  },
+});
+```
+
+## Best Practices
+
+1. **Always revalidate paths** after mutations
+2. **Use transactions** for multi-table operations
+3. **Validate ownership** before mutations
+4. **Rate limit** sensitive operations
+5. **Atomically claim** contested resources (invites, etc.)
+6. **Non-blocking external calls** (Discord, Clerk) with Sentry fallback
+7. **Type-safe inputs** with Zod validation via `parseInput()`

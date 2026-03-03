@@ -1,0 +1,133 @@
+---
+title: Profiles
+description: User profile management, customization, and privacy controls in Buildstory
+---
+
+Every builder on Buildstory has a profile that showcases their identity, experience, and work. Profiles are created automatically and can be customized to reflect your personality and building journey.
+
+## Profile Creation
+
+Profiles are created just-in-time when you first sign up:
+
+<Steps>
+  <Step title="Sign up with Clerk">
+    Authenticate using email/password or OAuth (Google, GitHub)
+  </Step>
+  <Step title="Automatic profile generation">
+    The system calls `ensureProfile()` to create your profile row in the database using your Clerk user ID and display name
+  </Step>
+  <Step title="Complete your profile">
+    Add your username, bio, location, and social links in Settings
+  </Step>
+</Steps>
+
+<Info>
+The `ensureProfile` function is wrapped in React `cache()` for per-request deduplication, so it's safe to call multiple times without redundant database queries.
+</Info>
+
+## Profile Fields
+
+Your profile includes:
+
+### Identity
+- **Display name** (required) - Your public name
+- **Username** (required, unique) - Your handle for @mentions and profile URL
+  - 3-30 characters
+  - Lowercase letters, numbers, hyphens, underscores
+  - Must start and end with letter or number
+- **Profile picture** - Custom avatar uploaded via Clerk (auto-cropped to square)
+
+### About
+- **Bio** - Tell others about yourself (supports simple markdown)
+
+### Location
+- **Country** - ISO 3166-1 alpha-2 country code (e.g., US, GB, IE)
+- **Region** - ISO 3166-2 subdivision code (state/province)
+
+### Experience
+- **Experience level** - Choose from:
+  - "Getting started" - New to building with AI
+  - "Built a few things" - Shipped a project or two
+  - "Ships constantly" - Building with AI daily
+
+### Social Links
+- **Website** - Your personal site or portfolio
+- **X / Twitter** - Twitter handle (without @)
+- **GitHub** - GitHub username
+- **Twitch** - Twitch channel URL
+- **Stream URL** - YouTube Live or other streaming platform
+
+## Customizing Your Profile
+
+Navigate to **Settings** from the app sidebar to edit your profile:
+
+<Steps>
+  <Step title="Update identity">
+    Change your display name, username, or upload a new profile picture
+  </Step>
+  <Step title="Add location and bio">
+    Select your country and region, write a bio describing your building journey
+  </Step>
+  <Step title="Set experience level">
+    Choose the option that best matches your AI building experience
+  </Step>
+  <Step title="Connect social accounts">
+    Link your website, Twitter, GitHub, Twitch, and streaming URLs
+  </Step>
+  <Step title="Save changes">
+    All updates are validated and saved to the database immediately
+  </Step>
+</Steps>
+
+### Username Availability
+
+When editing your username, the form performs real-time availability checks:
+
+- **Checking** - Debounced query running (400ms delay)
+- **Available** ✓ - Username is free to claim
+- **Taken** ✗ - Already claimed by another user
+- **Invalid** ✗ - Doesn't match format requirements
+
+<Note>
+Your username determines your profile URL: `buildstory.com/profiles/{username}`
+</Note>
+
+## Privacy Settings
+
+### Allow Team Invites
+
+Control whether other builders can send you invitations to join their projects:
+
+- **Enabled** (default) - You'll receive direct invites and appear in search results
+- **Disabled** - You won't receive invites and won't be discoverable for team formation
+
+<CardGroup cols={2}>
+  <Card title="Public visibility">
+    Your profile is visible to all Buildstory users when you're registered for an event
+  </Card>
+  <Card title="Team discovery">
+    Toggle `allowInvites` to control whether you appear in project owner search results
+  </Card>
+</CardGroup>
+
+## Profile Visibility
+
+Profiles can be in three states:
+
+1. **Active** - Visible to all users, appears in listings
+2. **Hidden** - Soft-hidden by moderators, excluded from public queries
+3. **Banned** - Hard ban with reason, user redirected to `/banned` page
+
+<Warning>
+Banned and hidden profiles are automatically filtered from all public-facing queries via the `isProfileVisible` helper.
+</Warning>
+
+## Admin & Moderation
+
+User roles are stored in `profiles.role`:
+
+- **user** (default) - Standard builder account
+- **moderator** - Can access admin dashboard, manage users
+- **admin** - Full platform access including role assignment and Sanity Studio
+
+Super-admins can be configured via the `ADMIN_USER_IDS` environment variable (Clerk user IDs, comma-separated).

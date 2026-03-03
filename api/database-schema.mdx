@@ -1,0 +1,655 @@
+---
+title: Database Schema
+description: Complete reference for Buildstory's Postgres schema with Drizzle ORM
+---
+
+Buildstory uses Neon Postgres with Drizzle ORM. This page documents all tables, fields, enums, and relationships.
+
+## Schema Location
+
+The authoritative schema is defined in `lib/db/schema.ts`.
+
+## Enums
+
+### experience_level
+
+User's experience level with building AI projects.
+
+- `getting_started` — New to building with AI
+- `built_a_few` — Some experience shipping AI projects
+- `ships_constantly` — Regular AI builder/shipper
+
+### event_status
+
+Lifecycle status of an event.
+
+- `draft` — Event created but not visible to users
+- `open` — Registration is open
+- `active` — Event is in progress
+- `judging` — Event ended, judging in progress
+- `complete` — Event fully complete
+
+### team_preference
+
+User's team status for an event.
+
+- `solo` — Building alone
+- `has_team` — Already has a team (closed)
+- `has_team_open` — Has a team but open to more members
+- `looking_for_team` — Looking for teammates
+
+### starting_point
+
+Whether a project is new or continues existing work.
+
+- `new` — Brand new project
+- `existing` — Continuing an existing project
+
+### commitment_level
+
+User's availability commitment for an event.
+
+- `all_in` — Full-time commitment
+- `daily` — Daily progress
+- `nights_weekends` — Part-time availability
+- `not_sure` — Uncertain availability
+
+### user_role
+
+User's role in the platform.
+
+- `user` — Default user role
+- `moderator` — Can hide and ban users
+- `admin` — Full platform access
+
+### invite_status
+
+Status of a team invite.
+
+- `pending` — Awaiting response
+- `accepted` — Invite accepted
+- `declined` — Invite declined
+- `revoked` — Invite revoked by sender
+
+### invite_type
+
+Type of team invite.
+
+- `direct` — Direct invite to a specific user (has `recipientId`)
+- `link` — Shareable link invite (has `token`)
+
+### mentor_application_status
+
+Status of a mentor application.
+
+- `pending` — Awaiting review
+- `approved` — Application approved
+- `declined` — Application declined
+
+### sponsorship_inquiry_status
+
+Status of a sponsorship inquiry.
+
+- `pending` — Awaiting review
+- `contacted` — Initial contact made
+- `accepted` — Sponsorship accepted
+- `declined` — Sponsorship declined
+
+## Core Tables
+
+### profiles
+
+User profiles linked to Clerk authentication.
+
+<Expandable title="Fields">
+  <ResponseField name="id" type="uuid" required>
+    Primary key (auto-generated)
+  </ResponseField>
+  <ResponseField name="clerkId" type="text" required>
+    Clerk user ID (unique)
+  </ResponseField>
+  <ResponseField name="username" type="text">
+    Unique username (nullable until onboarding complete)
+  </ResponseField>
+  <ResponseField name="displayName" type="text" required>
+    Display name
+  </ResponseField>
+  <ResponseField name="avatarUrl" type="text">
+    Avatar image URL (from Clerk)
+  </ResponseField>
+  <ResponseField name="bio" type="text">
+    User bio/description
+  </ResponseField>
+  <ResponseField name="websiteUrl" type="text">
+    Personal website URL
+  </ResponseField>
+  <ResponseField name="twitterHandle" type="text">
+    Twitter/X handle (without @)
+  </ResponseField>
+  <ResponseField name="githubHandle" type="text">
+    GitHub username
+  </ResponseField>
+  <ResponseField name="twitchUrl" type="text">
+    Twitch channel URL
+  </ResponseField>
+  <ResponseField name="streamUrl" type="text">
+    Other streaming URL
+  </ResponseField>
+  <ResponseField name="country" type="text">
+    ISO 3166-1 alpha-2 country code (uppercase)
+  </ResponseField>
+  <ResponseField name="region" type="text">
+    ISO 3166-2 subdivision code
+  </ResponseField>
+  <ResponseField name="experienceLevel" type="experience_level">
+    User's experience level
+  </ResponseField>
+  <ResponseField name="role" type="user_role" default="user" required>
+    User's platform role
+  </ResponseField>
+  <ResponseField name="allowInvites" type="boolean" default={true} required>
+    Privacy toggle for team invites
+  </ResponseField>
+  <ResponseField name="discordCardDismissed" type="boolean" default={false} required>
+    Whether user dismissed Discord CTA card
+  </ResponseField>
+  <ResponseField name="bannedAt" type="timestamp">
+    Ban timestamp (null if not banned)
+  </ResponseField>
+  <ResponseField name="bannedBy" type="uuid">
+    Profile ID of admin who banned user
+  </ResponseField>
+  <ResponseField name="banReason" type="text">
+    Reason for ban
+  </ResponseField>
+  <ResponseField name="hiddenAt" type="timestamp">
+    Soft-hide timestamp (null if not hidden)
+  </ResponseField>
+  <ResponseField name="hiddenBy" type="uuid">
+    Profile ID of moderator who hid user
+  </ResponseField>
+  <ResponseField name="createdAt" type="timestamp" required>
+    Profile creation timestamp
+  </ResponseField>
+  <ResponseField name="updatedAt" type="timestamp" required>
+    Last update timestamp (auto-updated)
+  </ResponseField>
+</Expandable>
+
+<Expandable title="Indexes & Constraints">
+  - Unique index on `clerkId`
+  - Unique index on `username`
+</Expandable>
+
+<Expandable title="TypeScript Types">
+  ```typescript
+  type Profile = typeof profiles.$inferSelect;
+  type NewProfile = typeof profiles.$inferInsert;
+  ```
+</Expandable>
+
+### events
+
+Hackathons and other building events.
+
+<Expandable title="Fields">
+  <ResponseField name="id" type="uuid" required>
+    Primary key (auto-generated)
+  </ResponseField>
+  <ResponseField name="name" type="text" required>
+    Event name
+  </ResponseField>
+  <ResponseField name="slug" type="text" required>
+    URL-safe unique identifier
+  </ResponseField>
+  <ResponseField name="description" type="text" required>
+    Event description
+  </ResponseField>
+  <ResponseField name="startsAt" type="timestamp" required>
+    Event start date/time
+  </ResponseField>
+  <ResponseField name="endsAt" type="timestamp" required>
+    Event end date/time
+  </ResponseField>
+  <ResponseField name="registrationOpensAt" type="timestamp">
+    When registration opens
+  </ResponseField>
+  <ResponseField name="registrationClosesAt" type="timestamp">
+    When registration closes
+  </ResponseField>
+  <ResponseField name="status" type="event_status" required>
+    Current event status
+  </ResponseField>
+  <ResponseField name="createdAt" type="timestamp" required>
+    Event creation timestamp
+  </ResponseField>
+  <ResponseField name="updatedAt" type="timestamp" required>
+    Last update timestamp
+  </ResponseField>
+</Expandable>
+
+<Expandable title="Indexes & Constraints">
+  - Unique index on `slug`
+</Expandable>
+
+### eventRegistrations
+
+Links profiles to events with team preferences.
+
+<Expandable title="Fields">
+  <ResponseField name="id" type="uuid" required>
+    Primary key (auto-generated)
+  </ResponseField>
+  <ResponseField name="eventId" type="uuid" required>
+    Foreign key to `events.id`
+  </ResponseField>
+  <ResponseField name="profileId" type="uuid" required>
+    Foreign key to `profiles.id`
+  </ResponseField>
+  <ResponseField name="teamPreference" type="team_preference" required>
+    User's team status
+  </ResponseField>
+  <ResponseField name="commitmentLevel" type="commitment_level">
+    User's availability commitment
+  </ResponseField>
+  <ResponseField name="registeredAt" type="timestamp" required>
+    Registration timestamp
+  </ResponseField>
+</Expandable>
+
+<Expandable title="Indexes & Constraints">
+  - Unique constraint on `(eventId, profileId)` — one registration per user per event
+</Expandable>
+
+### projects
+
+User-created projects.
+
+<Expandable title="Fields">
+  <ResponseField name="id" type="uuid" required>
+    Primary key (auto-generated)
+  </ResponseField>
+  <ResponseField name="profileId" type="uuid" required>
+    Foreign key to `profiles.id` (project owner)
+  </ResponseField>
+  <ResponseField name="name" type="text" required>
+    Project name
+  </ResponseField>
+  <ResponseField name="slug" type="text">
+    URL-safe unique identifier (nullable)
+  </ResponseField>
+  <ResponseField name="description" type="text">
+    Project description
+  </ResponseField>
+  <ResponseField name="startingPoint" type="starting_point">
+    Whether project is new or existing
+  </ResponseField>
+  <ResponseField name="goalText" type="text">
+    Project goal/objective
+  </ResponseField>
+  <ResponseField name="githubUrl" type="text">
+    GitHub repository URL
+  </ResponseField>
+  <ResponseField name="liveUrl" type="text">
+    Live demo URL
+  </ResponseField>
+  <ResponseField name="createdAt" type="timestamp" required>
+    Project creation timestamp
+  </ResponseField>
+  <ResponseField name="updatedAt" type="timestamp" required>
+    Last update timestamp (auto-updated)
+  </ResponseField>
+</Expandable>
+
+<Expandable title="Indexes & Constraints">
+  - Unique index on `slug`
+</Expandable>
+
+### eventProjects
+
+Junction table linking projects to events.
+
+<Expandable title="Fields">
+  <ResponseField name="id" type="uuid" required>
+    Primary key (auto-generated)
+  </ResponseField>
+  <ResponseField name="eventId" type="uuid" required>
+    Foreign key to `events.id`
+  </ResponseField>
+  <ResponseField name="projectId" type="uuid" required>
+    Foreign key to `projects.id`
+  </ResponseField>
+  <ResponseField name="submittedAt" type="timestamp" required>
+    Submission timestamp
+  </ResponseField>
+</Expandable>
+
+<Expandable title="Indexes & Constraints">
+  - Unique constraint on `(eventId, projectId)` — project can be submitted to an event once
+</Expandable>
+
+### teamInvites
+
+Team invitations for projects.
+
+<Expandable title="Fields">
+  <ResponseField name="id" type="uuid" required>
+    Primary key (auto-generated)
+  </ResponseField>
+  <ResponseField name="projectId" type="uuid" required>
+    Foreign key to `projects.id`
+  </ResponseField>
+  <ResponseField name="senderId" type="uuid" required>
+    Foreign key to `profiles.id` (invite sender)
+  </ResponseField>
+  <ResponseField name="recipientId" type="uuid">
+    Foreign key to `profiles.id` (nullable for link invites)
+  </ResponseField>
+  <ResponseField name="type" type="invite_type" required>
+    Invite type (direct or link)
+  </ResponseField>
+  <ResponseField name="status" type="invite_status" default="pending" required>
+    Invite status
+  </ResponseField>
+  <ResponseField name="token" type="text">
+    Unique token for link-type invites (nullable)
+  </ResponseField>
+  <ResponseField name="createdAt" type="timestamp" required>
+    Invite creation timestamp
+  </ResponseField>
+</Expandable>
+
+<Expandable title="Indexes & Constraints">
+  - Unique index on `token`
+  - Composite index: `(recipientId, type, status)`
+  - Composite index: `(senderId, status)`
+  - Composite index: `(projectId, status)`
+</Expandable>
+
+<Expandable title="Business Rules">
+  - Link invites use `crypto.randomUUID()` for tokens
+  - Max 5 pending invites per sender (`MAX_PENDING_INVITES`)
+  - Direct invites require recipient to have `allowInvites = true`
+</Expandable>
+
+### projectMembers
+
+Project team members.
+
+<Expandable title="Fields">
+  <ResponseField name="id" type="uuid" required>
+    Primary key (auto-generated)
+  </ResponseField>
+  <ResponseField name="projectId" type="uuid" required>
+    Foreign key to `projects.id`
+  </ResponseField>
+  <ResponseField name="profileId" type="uuid" required>
+    Foreign key to `profiles.id`
+  </ResponseField>
+  <ResponseField name="inviteId" type="uuid">
+    Foreign key to `teamInvites.id` (nullable)
+  </ResponseField>
+  <ResponseField name="joinedAt" type="timestamp" required>
+    Join timestamp
+  </ResponseField>
+</Expandable>
+
+<Expandable title="Indexes & Constraints">
+  - Unique constraint on `(projectId, profileId)` — user can join a project once
+</Expandable>
+
+## Admin Tables
+
+### adminAuditLog
+
+Audit log for admin actions.
+
+<Expandable title="Fields">
+  <ResponseField name="id" type="uuid" required>
+    Primary key (auto-generated)
+  </ResponseField>
+  <ResponseField name="actorProfileId" type="uuid" required>
+    Foreign key to `profiles.id` (admin who performed action)
+  </ResponseField>
+  <ResponseField name="action" type="text" required>
+    Action type (e.g., "ban_user", "set_role")
+  </ResponseField>
+  <ResponseField name="targetProfileId" type="uuid">
+    Foreign key to `profiles.id` (user affected, nullable)
+  </ResponseField>
+  <ResponseField name="metadata" type="text">
+    JSON-encoded action metadata (nullable)
+  </ResponseField>
+  <ResponseField name="createdAt" type="timestamp" required>
+    Action timestamp
+  </ResponseField>
+</Expandable>
+
+<Expandable title="Common Actions">
+  - `ban_user` — User banned (metadata: `{ reason }`)
+  - `unban_user` — User unbanned
+  - `hide_user` — User hidden from public listings
+  - `unhide_user` — User unhidden
+  - `set_role` — User role changed (metadata: `{ oldRole, newRole }`)
+  - `delete_user` — User deleted (metadata: `{ deletedProfileId, displayName, username, clerkId }`)
+</Expandable>
+
+### mentorApplications
+
+Mentor application submissions.
+
+<Expandable title="Fields">
+  <ResponseField name="id" type="uuid" required>
+    Primary key (auto-generated)
+  </ResponseField>
+  <ResponseField name="name" type="text" required>
+    Applicant name
+  </ResponseField>
+  <ResponseField name="email" type="text" required>
+    Applicant email (unique)
+  </ResponseField>
+  <ResponseField name="discordHandle" type="text" required>
+    Discord handle
+  </ResponseField>
+  <ResponseField name="twitterHandle" type="text">
+    Twitter/X handle
+  </ResponseField>
+  <ResponseField name="websiteUrl" type="text">
+    Website URL
+  </ResponseField>
+  <ResponseField name="githubHandle" type="text">
+    GitHub username
+  </ResponseField>
+  <ResponseField name="mentorTypes" type="text[]" required>
+    Array of mentor types: `design`, `technical`, `growth`
+  </ResponseField>
+  <ResponseField name="background" type="text" required>
+    Applicant background
+  </ResponseField>
+  <ResponseField name="availability" type="text" required>
+    Availability description
+  </ResponseField>
+  <ResponseField name="status" type="mentor_application_status" default="pending" required>
+    Application status
+  </ResponseField>
+  <ResponseField name="reviewedBy" type="uuid">
+    Foreign key to `profiles.id` (admin who reviewed)
+  </ResponseField>
+  <ResponseField name="reviewedAt" type="timestamp">
+    Review timestamp
+  </ResponseField>
+  <ResponseField name="createdAt" type="timestamp" required>
+    Application submission timestamp
+  </ResponseField>
+  <ResponseField name="updatedAt" type="timestamp" required>
+    Last update timestamp (auto-updated)
+  </ResponseField>
+</Expandable>
+
+<Expandable title="Indexes & Constraints">
+  - Unique index on `email`
+</Expandable>
+
+## Additional Tables
+
+### sponsorshipInquiries
+
+Sponsorship inquiry submissions.
+
+<Expandable title="Fields">
+  <ResponseField name="id" type="uuid" required>
+    Primary key (auto-generated)
+  </ResponseField>
+  <ResponseField name="companyName" type="text" required>
+    Company name
+  </ResponseField>
+  <ResponseField name="contactName" type="text" required>
+    Contact person name
+  </ResponseField>
+  <ResponseField name="email" type="text" required>
+    Contact email (unique)
+  </ResponseField>
+  <ResponseField name="websiteUrl" type="text">
+    Company website URL
+  </ResponseField>
+  <ResponseField name="offerDescription" type="text" required>
+    Sponsorship offer description
+  </ResponseField>
+  <ResponseField name="additionalNotes" type="text">
+    Additional notes
+  </ResponseField>
+  <ResponseField name="status" type="sponsorship_inquiry_status" default="pending" required>
+    Inquiry status
+  </ResponseField>
+  <ResponseField name="reviewedBy" type="uuid">
+    Foreign key to `profiles.id`
+  </ResponseField>
+  <ResponseField name="reviewedAt" type="timestamp">
+    Review timestamp
+  </ResponseField>
+  <ResponseField name="createdAt" type="timestamp" required>
+    Inquiry submission timestamp
+  </ResponseField>
+  <ResponseField name="updatedAt" type="timestamp" required>
+    Last update timestamp (auto-updated)
+  </ResponseField>
+</Expandable>
+
+### twitchCategories
+
+Twitch game/category tracking.
+
+<Expandable title="Fields">
+  <ResponseField name="id" type="uuid" required>
+    Primary key (auto-generated)
+  </ResponseField>
+  <ResponseField name="twitchId" type="text" required>
+    Twitch category ID (unique)
+  </ResponseField>
+  <ResponseField name="name" type="text" required>
+    Category name
+  </ResponseField>
+  <ResponseField name="boxArtUrl" type="text">
+    Box art image URL
+  </ResponseField>
+  <ResponseField name="addedBy" type="uuid" required>
+    Foreign key to `profiles.id`
+  </ResponseField>
+  <ResponseField name="createdAt" type="timestamp" required>
+    Creation timestamp
+  </ResponseField>
+</Expandable>
+
+### prizeDraws
+
+Prize draw results.
+
+<Expandable title="Fields">
+  <ResponseField name="id" type="uuid" required>
+    Primary key (auto-generated)
+  </ResponseField>
+  <ResponseField name="seed" type="text" required>
+    Random seed used for draw
+  </ResponseField>
+  <ResponseField name="winners" type="jsonb" required>
+    JSON array of winner data
+  </ResponseField>
+  <ResponseField name="winnerCount" type="integer" required>
+    Number of winners selected
+  </ResponseField>
+  <ResponseField name="totalEligible" type="integer" required>
+    Total eligible participants
+  </ResponseField>
+  <ResponseField name="algorithm" type="text" required>
+    Algorithm used for selection
+  </ResponseField>
+  <ResponseField name="drawnBy" type="uuid" required>
+    Foreign key to `profiles.id` (admin who ran draw)
+  </ResponseField>
+  <ResponseField name="drawnAt" type="timestamp" required>
+    Draw execution timestamp
+  </ResponseField>
+  <ResponseField name="createdAt" type="timestamp" required>
+    Record creation timestamp
+  </ResponseField>
+</Expandable>
+
+### users (Legacy)
+
+Legacy user table (retained for compatibility).
+
+<Expandable title="Fields">
+  <ResponseField name="id" type="serial" required>
+    Primary key (auto-increment)
+  </ResponseField>
+  <ResponseField name="name" type="text" required>
+    User name
+  </ResponseField>
+  <ResponseField name="email" type="text" required>
+    User email (unique)
+  </ResponseField>
+  <ResponseField name="createdAt" type="timestamp" required>
+    Creation timestamp
+  </ResponseField>
+</Expandable>
+
+## Relationships
+
+### Profile Relations
+
+- `profiles.eventRegistrations` → many `eventRegistrations`
+- `profiles.projects` → many `projects` (owned)
+- `profiles.sentInvites` → many `teamInvites` (as sender)
+- `profiles.receivedInvites` → many `teamInvites` (as recipient)
+- `profiles.projectMemberships` → many `projectMembers`
+
+### Event Relations
+
+- `events.eventRegistrations` → many `eventRegistrations`
+- `events.eventProjects` → many `eventProjects`
+
+### Project Relations
+
+- `projects.profile` → one `profiles` (owner)
+- `projects.eventProjects` → many `eventProjects`
+- `projects.members` → many `projectMembers`
+- `projects.invites` → many `teamInvites`
+
+### Admin Relations
+
+- `adminAuditLog.actor` → one `profiles`
+- `adminAuditLog.target` → one `profiles` (nullable)
+- `mentorApplications.reviewer` → one `profiles` (nullable)
+
+## Migration Workflow
+
+1. Modify schema in `lib/db/schema.ts`
+2. Generate migration: `npm run db:generate`
+3. Review generated SQL in `drizzle/migrations/`
+4. Test against dev branch: `npm run db:migrate`
+5. Commit migration file
+6. CI automatically runs migrations on production after PR merge
+
+<Warning>
+  Never use `db:push` in production. All schema changes must go through migration files.
+</Warning>
